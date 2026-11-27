@@ -12,10 +12,9 @@
   .wrap { max-width: 560px; margin: 0 auto; padding: 20px 16px 120px; }
   h1.app { text-align: center; font-size: 28px; letter-spacing: .08em; padding: 18px 0 6px; color: #1d6fb8; }
   .card { background: #fff; border-radius: 18px; box-shadow: 0 4px 18px rgba(36,52,71,.10); padding: 22px 18px; margin-top: 16px; }
-  .gate p { text-align: center; color: #5a6b7d; font-size: 15px; margin-bottom: 14px; }
   label { display: block; font-weight: 700; font-size: 15px; margin: 16px 0 8px; }
   label:first-child { margin-top: 0; }
-  input[type=text], input[type=password], textarea { width: 100%; font-size: 16px; padding: 14px; border: 2px solid #d7e6f2; border-radius: 12px; background: #fbfdff; color: #243447; }
+  input[type=text], textarea { width: 100%; font-size: 16px; padding: 14px; border: 2px solid #d7e6f2; border-radius: 12px; background: #fbfdff; color: #243447; }
   textarea { min-height: 96px; resize: vertical; }
   input:focus, textarea:focus { outline: none; border-color: #57a7e8; }
   .hint { font-size: 13px; color: #7a8a99; margin-top: 6px; }
@@ -54,16 +53,7 @@
 <div class="wrap">
   <h1 class="app">日程調整</h1>
 
-  <!-- Passcode gate: nothing else is rendered or loaded until unlocked -->
-  <div id="gate" class="card gate">
-    <p>パスコードを入力してください</p>
-    <input type="password" id="passInput" inputmode="numeric" autocomplete="off" placeholder="パスコード">
-    <div class="err" id="gateErr"></div>
-    <button class="btn primary" id="unlockBtn" style="width:100%; margin-top:8px;">開く</button>
-  </div>
-
-  <!-- Wizard (hidden until unlock) -->
-  <div id="wizard" class="hidden">
+  <div id="wizard">
     <div class="progress">
       <div class="txt" id="progTxt">1/4 ジャンル</div>
       <div class="bar"><i id="progBar" style="width:25%"></i></div>
@@ -108,7 +98,7 @@
   </div>
 </div>
 
-<div class="navbar hidden" id="navbar">
+<div class="navbar" id="navbar">
   <div class="inner">
     <button class="btn ghost" id="backBtn">戻る</button>
     <button class="btn primary" id="nextBtn" disabled>次へ</button>
@@ -118,7 +108,6 @@
 <script>
 const SUPABASE_URL = "https://wxszfnmqvsatedjjgivb.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind4c3pmbm1xdnNhdGVkampnaXZiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0MjE4MTQsImV4cCI6MjExMDk5NzgxNH0.nkLq2OTLOxuktM2yIanjIFA5AMalRzQej9R3Bt0wQSk";
-const PASS_HASH = "9a0b772bb9e9243fd520fb4d2974a875bd66dd338f5e643fbf16998722a9852c";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const GENRES = ["家庭訪問", "懇談（オンライン）", "懇談（対面）"];
@@ -128,39 +117,20 @@ const DURATIONS = [
 ];
 const WD = ["日", "月", "火", "水", "木", "金", "土"];
 
-let AVAIL = null;          // decrypted availability, loaded only after unlock
+let AVAIL = null;          // availability, loaded from availability.json on startup
 let taken = new Set();     // "date|start|durationMin" already submitted
 let state = { step: 1, genre: null, durationMin: null, date: null, start: null, end: null };
 
 const $ = (id) => document.getElementById(id);
-const b64ToBytes = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-async function sha256hex(text) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function unlock() {
-  const pass = $("passInput").value.trim();
-  $("gateErr").textContent = "";
-  if (!pass) { $("gateErr").textContent = "パスコードを入力してください"; return; }
-  if (await sha256hex(pass) !== PASS_HASH) { $("gateErr").textContent = "パスコードが違います"; return; }
+async function init() {
   try {
-    const res = await fetch("availability.enc.json", { cache: "no-store" });
-    const enc = await res.json();
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
-    const key = await crypto.subtle.deriveKey(
-      { name: "PBKDF2", salt: b64ToBytes(enc.salt), iterations: enc.iterations, hash: "SHA-256" },
-      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(enc.iv) }, key, b64ToBytes(enc.data));
-    AVAIL = JSON.parse(new TextDecoder().decode(plain));
+    const res = await fetch("availability.json", { cache: "no-store" });
+    AVAIL = await res.json();
   } catch (e) {
-    $("gateErr").textContent = "データを読み込めませんでした";
+    $("slotList").innerHTML = "<p class='none'>データを読み込めませんでした</p>";
     return;
   }
-  $("gate").classList.add("hidden");
-  $("wizard").classList.remove("hidden");
-  $("navbar").classList.remove("hidden");
   renderStep();
 }
 
@@ -287,8 +257,6 @@ async function submit() {
   $("doneSummary").innerHTML = fmtDate(row.date) + " " + row.start_time + "〜" + row.end_time + "<br>" + row.genre + "／" + durLabel(row.duration_minutes);
 }
 
-$("unlockBtn").onclick = unlock;
-$("passInput").addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
 $("backBtn").onclick = () => { if (state.step > 1) { state.step--; renderStep(); } };
 $("nextBtn").onclick = async () => {
   if (state.step < 4) { state.step++; renderStep(); }
@@ -296,6 +264,7 @@ $("nextBtn").onclick = async () => {
 };
 $("againBtn").onclick = () => location.reload();
 ["fName", "fTitle"].forEach(id => $(id).addEventListener("input", updateNext));
+init();
 </script>
 </body>
 </html>
