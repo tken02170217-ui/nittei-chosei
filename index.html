@@ -73,7 +73,7 @@
 
     <div class="card hidden" id="step2">
       <div class="step-head"><span class="step-num">02</span><span class="step-en">Duration</span></div>
-      <div class="step-title">時間を選んでください</div>
+      <div class="step-title">所要時間を選んでください</div>
       <div class="choices" id="durChoices"></div>
     </div>
 
@@ -90,11 +90,11 @@
       <label for="fName">名前</label>
       <input type="text" id="fName" placeholder="あなたの名前">
       <label for="fTitle">タイトル</label>
-      <input type="text" id="fTitle" placeholder="◯君懇談">
+      <input type="text" id="fTitle" placeholder="◯◯区家庭訪問・◯◯君懇談">
       <label for="fLocation">集合場所</label>
-      <input type="text" id="fLocation" placeholder="集合場所">
-      <label for="fNote">自由記述</label>
-      <textarea id="fNote" placeholder="話してほしいことなどを書いてください"></textarea>
+      <input type="text" id="fLocation" placeholder="◯◯駅">
+      <label for="fNote">コメント</label>
+      <textarea id="fNote" placeholder="懇談内容等希望があれば記述下さい"></textarea>
       <div class="err" id="submitErr"></div>
     </div>
 
@@ -261,7 +261,7 @@ function renderForm() {
   $("summary").innerHTML =
     fmtDate(state.date) + " " + state.start + "〜" + state.end + "<br>" +
     state.genre + "／" + durLabel(state.durationMin);
-  $("fTitle").placeholder = state.genre === "家庭訪問" ? "◯◯区家庭訪問" : "◯君懇談";
+  $("fTitle").placeholder = "◯◯区家庭訪問・◯◯君懇談";
 }
 
 async function submit() {
